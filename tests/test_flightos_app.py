@@ -1,6 +1,10 @@
 import json
 import os
 import sys
+import threading
+import urllib.parse
+import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -50,3 +54,33 @@ def test_environment_overrides_do_not_replace_settings():
     assert environment["MAVLINK_TELEMETRY_RATE_LEVEL"] == "2"
     assert environment["SEND_HZ"] == "1"
     assert environment["DRONE_ID"] == "WX-DRN-001"
+
+
+def post_settings(monkeypatch, **fields):
+    monkeypatch.setattr(app, "apply", lambda: None)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/save"
+        data = urllib.parse.urlencode(fields).encode()
+        with urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=5) as response:
+            return response.read().decode()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_drone_id_fleet_rejects_is_not_saved(monkeypatch):
+    page = post_settings(monkeypatch, drone_id="WX-Spider-001", api_url="https://fleet.test/t", api_key="k")
+
+    assert "Not saved" in page
+    assert "WX-SPIDER-001" in page
+    assert 'value="WX-Spider-001"' in page
+    assert not app.SETTINGS_FILE.exists()
+
+
+def test_valid_drone_id_is_saved(monkeypatch):
+    page = post_settings(monkeypatch, drone_id="WX-SPIDER-001", api_url="https://fleet.test/t", api_key="k")
+
+    assert "Saved." in page
+    assert app.load_settings()["drone_id"] == "WX-SPIDER-001"

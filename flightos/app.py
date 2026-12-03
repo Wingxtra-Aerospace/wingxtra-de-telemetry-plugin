@@ -3,6 +3,7 @@
 import html
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -20,6 +21,8 @@ WEB_PORT = int(os.environ.get("WX_WEB_PORT", "8079"))
 VERSION = os.environ.get("WX_EXTENSION_VERSION", "dev")
 SETTINGS_FILE = DATA_DIR / "settings.json"
 ENVIRONMENT_OVERRIDE_FILE = DATA_DIR / "environment.json"
+# Fleet answers any other drone ID with HTTP 422, which the plugin only logs as a failed send
+DRONE_ID_PATTERN = re.compile(r"^[A-Z0-9_-]{3,64}$")
 
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "drone_id": "",
@@ -175,7 +178,8 @@ pre{{background:#0a1118;padding:10px;overflow:auto;max-height:320px;font-size:12
 <h2>Status</h2><table><tr><td>Telemetry sender</td><td class="{status_css}">{status}{restarts}</td></tr></table>
 <h2>Fleet</h2>
 <form method="post" action="save">
-<label>Drone ID</label><input type="text" name="drone_id" value="{drone_id}" placeholder="WX-DRN-001">
+<label>Drone ID (capital letters, digits, - and _)</label>
+<input type="text" name="drone_id" value="{drone_id}" placeholder="WX-DRN-001">
 <label>Telemetry API URL</label><input type="text" name="api_url" value="{api_url}">
 <label>API key {api_key_note}</label>
 <input type="password" name="api_key" value="" placeholder="{api_key_placeholder}" autocomplete="new-password">
@@ -185,8 +189,8 @@ pre{{background:#0a1118;padding:10px;overflow:auto;max-height:320px;font-size:12
 </main></body></html>"""
 
 
-def render_page(message: str = "") -> bytes:
-    settings = load_settings()
+def render_page(message: str = "", form: Optional[Dict[str, str]] = None) -> bytes:
+    settings = {**load_settings(), **(form or {})}
     if not is_configured(settings) and not message:
         message = '<p class="note warn">Enter the drone ID, API URL and API key to start sending telemetry.</p>'
     state = PLUGIN.status()
@@ -243,9 +247,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         length = int(self.headers.get("Content-Length", "0"))
         form = {key: values[0] for key, values in parse_qs(self.rfile.read(length).decode()).items()}
-        settings = load_settings()
-        for key in ("drone_id", "api_url"):
-            settings[key] = form.get(key, "").strip()
+        entered = {key: form.get(key, "").strip() for key in ("drone_id", "api_url")}
+        if entered["drone_id"] and not DRONE_ID_PATTERN.match(entered["drone_id"]):
+            message = (
+                '<p class="note warn">Not saved: Wingxtra Fleet only accepts drone IDs of 3 to 64 capital letters, '
+                f"digits, - and _, for example {html.escape(entered['drone_id'].upper())}.</p>"
+            )
+            self._send(render_page(message, entered))
+            return
+        settings = {**load_settings(), **entered}
         if form.get("api_key", "").strip():
             settings["api_key"] = form["api_key"].strip()
         save_settings(settings)
