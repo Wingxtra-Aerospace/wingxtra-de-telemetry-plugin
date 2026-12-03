@@ -35,6 +35,12 @@ def map_databus_to_payload(drone_id: str, data: dict[str, Any]) -> dict[str, Any
         }
     if "link" in data:
         payload["link"] = {"rssi_dbm": data["link"].get("rssi_dbm")}
+    if "mission" in data:
+        payload["mission"] = {
+            "current_seq": data["mission"].get("current_seq"),
+            "reached_seq": data["mission"].get("reached_seq"),
+            "total_count": data["mission"].get("total_count"),
+        }
 
     return payload
 

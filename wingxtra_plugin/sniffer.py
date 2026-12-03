@@ -7,10 +7,8 @@ from typing import Any
 
 
 def sniff_de_databus_json(port: int, iface: str = "lo", timeout_s: float = 1.0) -> dict[str, Any] | None:
-    """Sniff one UDP JSON payload destined for `port` on `iface`.
+    """Sniff one UDP JSON payload destined for `port` on `iface`."""
 
-    Requires Linux raw socket privileges (root / CAP_NET_RAW).
-    """
     try:
         sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.ntohs(0x0003))
     except OSError:
@@ -35,8 +33,10 @@ def sniff_de_databus_json(port: int, iface: str = "lo", timeout_s: float = 1.0) 
                 decoded = json.loads(payload.decode("utf-8", errors="ignore"))
             except json.JSONDecodeError:
                 continue
+
             if isinstance(decoded, dict):
                 return decoded
+
         return None
     finally:
         sock.close()
@@ -45,16 +45,17 @@ def sniff_de_databus_json(port: int, iface: str = "lo", timeout_s: float = 1.0) 
 def _extract_udp_payload_for_dst_port(packet: bytes, dst_port: int) -> bytes | None:
     if len(packet) < 42:
         return None
+
     eth_proto = int.from_bytes(packet[12:14], "big")
-    if eth_proto != 0x0800:  # IPv4 only
+    if eth_proto != 0x0800:
         return None
 
     ip_start = 14
     if len(packet) < ip_start + 20:
         return None
+
     ihl = (packet[ip_start] & 0x0F) * 4
-    protocol = packet[ip_start + 9]
-    if protocol != 17:  # UDP
+    if packet[ip_start + 9] != 17:
         return None
 
     udp_start = ip_start + ihl
@@ -70,4 +71,5 @@ def _extract_udp_payload_for_dst_port(packet: bytes, dst_port: int) -> bytes | N
     payload_end = payload_start + max(0, udp_len - 8)
     if payload_end > len(packet):
         payload_end = len(packet)
+
     return packet[payload_start:payload_end]
