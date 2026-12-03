@@ -1,0 +1,52 @@
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "flightos"))
+
+import app  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def data_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(app, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setattr(app, "ENVIRONMENT_OVERRIDE_FILE", tmp_path / "environment.json")
+    return tmp_path
+
+
+def test_settings_file_is_private():
+    app.save_settings(dict(app.DEFAULT_SETTINGS, api_key="secret"))
+
+    assert app.load_settings()["api_key"] == "secret"
+    if os.name == "posix":
+        assert app.SETTINGS_FILE.stat().st_mode & 0o777 == 0o600
+
+
+def test_unconfigured_until_drone_and_key_are_set():
+    assert not app.is_configured(app.DEFAULT_SETTINGS)
+    assert app.is_configured(dict(app.DEFAULT_SETTINGS, drone_id="WX-DRN-001", api_key="k"))
+
+
+def test_plugin_sniffs_the_droneengage_extension_ports():
+    environment = app.plugin_environment(dict(app.DEFAULT_SETTINGS, drone_id="WX-DRN-001", api_key="k"))
+
+    assert environment["DRONE_ID"] == "WX-DRN-001"
+    assert environment["API_KEY"] == "k"
+    assert environment["SNIFF_MODE"] == "true"
+    assert (environment["DE_COMM_PORT"], environment["MAVLINK_SNIFF_PORT"]) == ("60000", "61003")
+    assert "MISSION_COMMAND_POLL_ENABLED" not in environment
+
+
+def test_environment_overrides_do_not_replace_settings():
+    app.ENVIRONMENT_OVERRIDE_FILE.write_text(
+        json.dumps({"MAVLINK_TELEMETRY_RATE_LEVEL": 2, "SEND_HZ": "1", "DRONE_ID": "other"}), encoding="utf-8"
+    )
+    environment = app.plugin_environment(dict(app.DEFAULT_SETTINGS, drone_id="WX-DRN-001", api_key="k"))
+
+    assert environment["MAVLINK_TELEMETRY_RATE_LEVEL"] == "2"
+    assert environment["SEND_HZ"] == "1"
+    assert environment["DRONE_ID"] == "WX-DRN-001"

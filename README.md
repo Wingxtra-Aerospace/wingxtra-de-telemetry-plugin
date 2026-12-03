@@ -2,6 +2,21 @@
 
 Drone-side Python service that reads telemetry from DroneEngage DataBus (or simulation mode), maps it into the Wingxtra telemetry schema, and posts updates to the Fleet API.
 
+## FlightOS extension
+
+On [FlightOS](https://github.com/Wingxtra-Aerospace/FlightOS), install **Wingxtra Telemetry** from the extension
+store. It needs the **DroneEngage** extension running on the same drone, since it reads DroneEngage's traffic.
+Then open **Wingxtra Telemetry** in the FlightOS sidebar and enter the drone ID, the telemetry API URL
+(default `https://wingxtra.com/fleet/api/v1/telemetry`) and the API key. The API key is stored only on the drone,
+in `/usr/blueos/extensions/wingxtra-telemetry/settings.json` (readable by root only).
+
+The extension runs `main.py` with host networking and sniffs the DroneEngage extension's ports on the loopback
+interface (`DE_COMM_PORT=60000`, `MAVLINK_SNIFF_PORT=61003`). To set any other variable from the list below, put
+it in `/usr/blueos/extensions/wingxtra-telemetry/environment.json`, for example `{ "SEND_HZ": "1" }`, and save the
+settings again. Mission command polling stays off unless it is enabled there.
+
+Pushing a `v*` tag publishes `ghcr.io/wingxtra-aerospace/wingxtra-de-telemetry-plugin:<version>` for the store.
+
 ## Build
 
 ```bash
