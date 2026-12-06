@@ -34,14 +34,14 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "api_key": "",
 }
 
-# The FlightOS MAVLink router sends to our own endpoint, so the plugin no longer sniffs every loopback packet
+# The FlightOS MAVLink router sends to our own endpoint
 FLIGHTOS_ENVIRONMENT: Dict[str, str] = {
     "SIMULATE": "false",
     "DATABUS_ENABLED": "false",
     "MAVLINK_REQUEST_ENABLED": "false",
     "MAVLINK_ENDPOINT_ENABLED": "true",
     "MAVLINK_ENDPOINT_PORT": str(MAVLINK_ENDPOINT_PORT),
-    "MAVLINK_SNIFF_POLL_TIMEOUT_SECONDS": "0.2",
+    "MAVLINK_POLL_TIMEOUT_SECONDS": "0.2",
     "MAVLINK_STATE_TTL_SECONDS": "12",
 }
 
