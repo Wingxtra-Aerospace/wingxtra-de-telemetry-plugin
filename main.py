@@ -10,6 +10,7 @@ from wingxtra_plugin.mission_commands import (
     derive_pending_url,
     derive_result_url_template,
 )
+from wingxtra_plugin.mavlink_endpoint import MavlinkEndpointClient
 from wingxtra_plugin.mavlink_proxy_client import MavlinkProxyClient
 from wingxtra_plugin.mavlink_requester import MavlinkStreamRequester
 from wingxtra_plugin.mavlink_sniffer import MavlinkSniffer
@@ -326,16 +327,26 @@ def main() -> None:
             return map_databus_to_payload(config.drone_id, sim.next())
 
     else:
-        client = DataBusClient(
-            comm_host=config.de_comm_host,
-            comm_port=config.de_comm_port,
-            listen_host=config.de_listen_host,
-            listen_port=config.de_listen_port,
-            module_name=config.de_module_name,
-            message_filter=list(config.de_subscriptions),
-            sniff_mode=config.sniff_mode,
-            sniff_iface=config.sniff_iface,
-        )
+        client = None
+        if config.databus_enabled:
+            client = DataBusClient(
+                comm_host=config.de_comm_host,
+                comm_port=config.de_comm_port,
+                listen_host=config.de_listen_host,
+                listen_port=config.de_listen_port,
+                module_name=config.de_module_name,
+                message_filter=list(config.de_subscriptions),
+                sniff_mode=config.sniff_mode,
+                sniff_iface=config.sniff_iface,
+            )
+        mavlink_endpoint = None
+        if config.mavlink_endpoint_enabled:
+            mavlink_endpoint = MavlinkEndpointClient(
+                host=config.mavlink_endpoint_host,
+                port=config.mavlink_endpoint_port,
+                poll_timeout_s=config.mavlink_poll_timeout_seconds,
+                state_ttl_s=config.mavlink_state_ttl_seconds,
+            )
         mavlink = None
         if config.mavlink_sniff_enabled:
             mavlink = MavlinkSniffer(
@@ -372,6 +383,12 @@ def main() -> None:
                 mavlink_proxy_payload = {}
                 if mavlink_proxy is not None:
                     mavlink_proxy_payload = mavlink_proxy.poll()
+                if mavlink_endpoint is not None:
+                    mavlink_payload = mavlink_endpoint.poll()
+                if client is None:
+                    return _build_presence_payload(
+                        config.drone_id, _merge_live_sources(mavlink_proxy_payload, mavlink_payload, {})
+                    )
                 message = client.read_one_databus_message()
                 if not isinstance(message, dict):
                     continue

@@ -11,7 +11,7 @@ ENV WX_DATA_DIR=/data WX_PLUGIN_MAIN=/app/main.py WX_WEB_PORT=8079 PYTHONUNBUFFE
 
 ARG VERSION=0.0.0
 ENV WX_EXTENSION_VERSION=${VERSION}
-# Host networking and NET_RAW let the plugin sniff the DroneEngage modules' UDP traffic on the host's loopback
+# Host networking lets the plugin receive its FlightOS MAVLink router endpoint on the host's loopback
 LABEL version="${VERSION}" \
       type="device-integration" \
       tags='["telemetry","fleet","cloud"]' \
@@ -20,9 +20,9 @@ LABEL version="${VERSION}" \
       readme="https://raw.githubusercontent.com/Wingxtra-Aerospace/wingxtra-de-telemetry-plugin/main/README.md" \
       links='{"github":"https://github.com/Wingxtra-Aerospace/wingxtra-de-telemetry-plugin"}' \
       org.opencontainers.image.title="Wingxtra Telemetry" \
-      org.opencontainers.image.description="Sends DroneEngage telemetry to Wingxtra Fleet" \
+      org.opencontainers.image.description="Sends MAVLink telemetry to Wingxtra Fleet" \
       org.opencontainers.image.source="https://github.com/Wingxtra-Aerospace/wingxtra-de-telemetry-plugin" \
-      permissions='{"ExposedPorts":{"8079/tcp":{}},"HostConfig":{"NetworkMode":"host","CapAdd":["NET_RAW"],"Binds":["/usr/blueos/extensions/wingxtra-telemetry:/data"],"RestartPolicy":{"Name":"unless-stopped"}}}'
+      permissions='{"ExposedPorts":{"8079/tcp":{}},"HostConfig":{"NetworkMode":"host","Binds":["/usr/blueos/extensions/wingxtra-telemetry:/data"],"RestartPolicy":{"Name":"unless-stopped"}}}'
 EXPOSE 8079
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8079/health', timeout=2)" || exit 1

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,6 +22,9 @@ WEB_PORT = int(os.environ.get("WX_WEB_PORT", "8079"))
 VERSION = os.environ.get("WX_EXTENSION_VERSION", "dev")
 SETTINGS_FILE = DATA_DIR / "settings.json"
 ENVIRONMENT_OVERRIDE_FILE = DATA_DIR / "environment.json"
+ENDPOINTS_URL = "http://127.0.0.1/ardupilot-manager/v1.0/endpoints/"
+ENDPOINT_NAME = "Wingxtra Telemetry"
+MAVLINK_ENDPOINT_PORT = 14572
 # Fleet answers any other drone ID with HTTP 422, which the plugin only logs as a failed send
 DRONE_ID_PATTERN = re.compile(r"^[A-Z0-9_-]{3,64}$")
 
@@ -30,19 +34,15 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "api_key": "",
 }
 
-# The FlightOS DroneEngage extension runs de_comm on UDP 60000 and de_mavlink on 61003, both on the host's loopback
+# The FlightOS MAVLink router sends to our own endpoint, so the plugin no longer sniffs every loopback packet
 FLIGHTOS_ENVIRONMENT: Dict[str, str] = {
     "SIMULATE": "false",
-    "SNIFF_MODE": "true",
-    "SNIFF_IFACE": "lo",
-    "DE_COMM_PORT": "60000",
-    "MAVLINK_SNIFF_ENABLED": "true",
-    "MAVLINK_SNIFF_IFACE": "lo",
-    "MAVLINK_SNIFF_PORT": "61003",
+    "DATABUS_ENABLED": "false",
+    "MAVLINK_REQUEST_ENABLED": "false",
+    "MAVLINK_ENDPOINT_ENABLED": "true",
+    "MAVLINK_ENDPOINT_PORT": str(MAVLINK_ENDPOINT_PORT),
     "MAVLINK_SNIFF_POLL_TIMEOUT_SECONDS": "0.2",
     "MAVLINK_STATE_TTL_SECONDS": "12",
-    "MAVLINK_REQUEST_ENABLED": "true",
-    "MAVLINK_TELEMETRY_RATE_LEVEL": "0",
 }
 
 
@@ -141,11 +141,49 @@ PLUGIN = Plugin()
 APPLY_LOCK = threading.Lock()
 
 
+def register_mavlink_endpoint(port: int) -> str:
+    try:
+        with urllib.request.urlopen(ENDPOINTS_URL, timeout=10) as response:
+            endpoints = json.load(response)
+        existing = next((endpoint for endpoint in endpoints if endpoint["name"] == ENDPOINT_NAME), None)
+        wanted = {
+            "name": ENDPOINT_NAME,
+            "owner": "wingxtra.telemetry",
+            "connection_type": "udpout",
+            "place": "127.0.0.1",
+            "argument": port,
+            "persistent": True,
+            "protected": False,
+            "enabled": True,
+            "overwrite_settings": False,
+        }
+        if existing is not None:
+            if all(existing.get(key) == wanted[key] for key in ("connection_type", "place", "argument", "enabled")):
+                return "ok"
+            method = "PUT"
+        else:
+            method = "POST"
+        request = urllib.request.Request(
+            ENDPOINTS_URL,
+            data=json.dumps([wanted]).encode(),
+            headers={"Content-Type": "application/json"},
+            method=method,
+        )
+        with urllib.request.urlopen(request, timeout=10):
+            return "ok"
+    except Exception as error:  # pylint: disable=broad-except
+        return f"failed: {error}"
+
+
+ENDPOINT_STATUS = {"value": "not registered"}
+
+
 def apply() -> None:
     with APPLY_LOCK:
         settings = load_settings()
         PLUGIN.stop()
         if is_configured(settings):
+            ENDPOINT_STATUS["value"] = register_mavlink_endpoint(MAVLINK_ENDPOINT_PORT)
             PLUGIN.start(plugin_environment(settings))
 
 
@@ -173,9 +211,10 @@ table{{width:100%;border-collapse:collapse;font-size:14px}} td{{padding:6px 4px;
 pre{{background:#0a1118;padding:10px;overflow:auto;max-height:320px;font-size:12px}}
 </style></head><body><main>
 <h1>Wingxtra Telemetry</h1>
-<p class="sub">Sends this drone's DroneEngage telemetry to Wingxtra Fleet &middot; extension {version}</p>
+<p class="sub">Sends this drone's MAVLink telemetry to Wingxtra Fleet &middot; extension {version}</p>
 {message}
-<h2>Status</h2><table><tr><td>Telemetry sender</td><td class="{status_css}">{status}{restarts}</td></tr></table>
+<h2>Status</h2><table><tr><td>Telemetry sender</td><td class="{status_css}">{status}{restarts}</td></tr>
+<tr><td>MAVLink endpoint (UDP 127.0.0.1:{mavlink_port})</td><td>{endpoint_status}</td></tr></table>
 <h2>Fleet</h2>
 <form method="post" action="save">
 <label>Drone ID (capital letters, digits, - and _)</label>
@@ -205,6 +244,8 @@ def render_page(message: str = "", form: Optional[Dict[str, str]] = None) -> byt
         api_url=html.escape(settings["api_url"], quote=True),
         api_key_note="(saved; leave empty to keep it)" if has_key else "",
         api_key_placeholder="••••••••" if has_key else "",
+        mavlink_port=MAVLINK_ENDPOINT_PORT,
+        endpoint_status=html.escape(ENDPOINT_STATUS["value"]),
         log=html.escape("\n".join(PLUGIN.log)),
     ).encode()
 
