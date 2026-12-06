@@ -11,7 +11,7 @@ Then open **Wingxtra Telemetry** in the FlightOS sidebar and enter the drone ID,
 in `/usr/blueos/extensions/wingxtra-telemetry/settings.json` (readable by root only).
 
 The extension runs `main.py` with host networking. It adds a FlightOS MAVLink endpoint named **Wingxtra Telemetry**
-(UDP client to `127.0.0.1:14572`) and reads only that, instead of sniffing every packet on the loopback interface.
+(UDP client to `127.0.0.1:14572`) and reads MAVLink from it.
 Fleet telemetry then comes from MAVLink alone, without DroneEngage. To set any other variable from the list below, put
 it in `/usr/blueos/extensions/wingxtra-telemetry/environment.json`, for example `{ "SEND_HZ": "1" }`, and save the
 settings again. Mission command polling stays off unless it is enabled there.
@@ -41,12 +41,8 @@ export DRONE_ID=WX-DRN-001
 export API_URL=https://yourdomain.com/api/v1/telemetry
 export API_KEY=secret
 export SIMULATE=false
-export SNIFF_MODE=true
-export SNIFF_IFACE=lo
 export DE_COMM_PORT=60000
-export MAVLINK_SNIFF_ENABLED=true
-export MAVLINK_SNIFF_IFACE=wlan0
-export MAVLINK_SNIFF_PORT=64020
+export MAVLINK_ENDPOINT_ENABLED=true
 export MAVLINK_REQUEST_ENABLED=true
 export MAVLINK_TELEMETRY_RATE_LEVEL=2
 python main.py
@@ -61,7 +57,6 @@ export DRONE_ID=WX-SITL-A1
 export API_URL=https://wingxtra.com/fleet/api/v1/telemetry
 export API_KEY=secret
 export SIMULATE=false
-export SNIFF_MODE=true
 export MISSION_COMMAND_POLL_ENABLED=true
 export MISSION_COMMAND_EXECUTION_MODE=mavlink
 export MISSION_COMMAND_ALLOWED_SCOPE=sitl
@@ -72,10 +67,9 @@ python main.py
 
 Notes:
 - DataBus library code is vendored under `wingxtra_plugin/databus_lib/` so the plugin is self-contained.
-- `SNIFF_MODE` is opt-in. When enabled, the plugin does not bind communicator port `60000`; it sniffs UDP traffic for that destination port instead.
 - The runtime accepts raw DroneEngage packets with `mt == 9102` and maps `la` / `ln` from 1e7-scaled integers.
 - Before GPS is available, any valid DroneEngage message is sent as a presence heartbeat so Fleet can show the aircraft online immediately without faking a position.
-- For production, the Pi should sniff rich MAVLink locally on `wlan0:64020`. That path provides battery, speed, and altitude without depending on the laptop or browser bridge.
+- For production, read MAVLink from a router endpoint (`MAVLINK_ENDPOINT_ENABLED`). That path provides battery, speed, and altitude without depending on the laptop or browser bridge.
 - `MAVLINK_REQUEST_ENABLED=true` asks DroneEngage for the richer MAVLink stream so the plugin can merge battery and groundspeed into outgoing telemetry.
 - `MAVLINK_PROXY_ENABLED` is a fallback/debug path only. It is not the recommended production setup.
 - `MAVLINK_ENDPOINT_ENABLED=true` reads MAVLink from a router endpoint sending to `MAVLINK_ENDPOINT_PORT` (default 14572). With `DATABUS_ENABLED=false` the plugin builds its telemetry from that MAVLink alone; this is what FlightOS uses.
@@ -98,13 +92,8 @@ Optional:
 - `DE_LISTEN_PORT` (default: `61233`)
 - `DE_MODULE_NAME` (default: `WX_TELEMETRY_SENDER`)
 - `DE_SUBSCRIPTIONS` (default: `1002,1003,1036`)
-- `SNIFF_MODE` (default: `false`)
-- `SNIFF_IFACE` (default: `lo`)
-- `MAVLINK_SNIFF_ENABLED` (default: `false`, or `true` when `SNIFF_MODE=true`)
-- `MAVLINK_SNIFF_IFACE` (default: `wlan0`)
-- `MAVLINK_SNIFF_PORT` (default: `64020`)
-- `MAVLINK_SNIFF_POLL_TIMEOUT_SECONDS` (default: `0.05`)
-- `MAVLINK_REQUEST_ENABLED` (default: `false`, or `true` when `SNIFF_MODE=true`)
+- `MAVLINK_POLL_TIMEOUT_SECONDS` (default: `0.05`)
+- `MAVLINK_REQUEST_ENABLED` (default: `false`)
 - `MAVLINK_TELEMETRY_RATE_LEVEL` (default: `2`)
 - `MAVLINK_PROXY_ENABLED` (default: `false`)
 - `MAVLINK_PROXY_TARGET_HOST` (default: `127.0.0.1`)

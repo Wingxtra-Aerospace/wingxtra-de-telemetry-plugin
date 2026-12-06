@@ -68,7 +68,6 @@ def test_main_sends_mavlink_only_payload_without_databus(monkeypatch) -> None:
         api_key="secret",
         simulate=False,
         databus_enabled=False,
-        mavlink_sniff_enabled=False,
         mavlink_request_enabled=False,
         mavlink_endpoint_enabled=True,
     )

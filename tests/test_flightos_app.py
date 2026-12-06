@@ -35,7 +35,7 @@ def test_unconfigured_until_drone_and_key_are_set():
     assert app.is_configured(dict(app.DEFAULT_SETTINGS, drone_id="WX-DRN-001", api_key="k"))
 
 
-def test_plugin_reads_its_router_endpoint_instead_of_sniffing():
+def test_plugin_reads_its_router_endpoint():
     environment = app.plugin_environment(dict(app.DEFAULT_SETTINGS, drone_id="WX-DRN-001", api_key="k"))
 
     assert environment["DRONE_ID"] == "WX-DRN-001"
@@ -43,7 +43,6 @@ def test_plugin_reads_its_router_endpoint_instead_of_sniffing():
     assert environment["MAVLINK_ENDPOINT_ENABLED"] == "true"
     assert environment["MAVLINK_ENDPOINT_PORT"] == "14572"
     assert environment["DATABUS_ENABLED"] == "false"
-    assert "SNIFF_MODE" not in environment and "MAVLINK_SNIFF_ENABLED" not in environment
     assert "MISSION_COMMAND_POLL_ENABLED" not in environment
 
 

@@ -5,7 +5,7 @@ import socket
 import time
 from typing import Any
 
-from .mavlink_sniffer import MavlinkSniffer
+from .mavlink_decoder import MavlinkDecoder
 
 
 class MavlinkProxyClient:
@@ -22,7 +22,7 @@ class MavlinkProxyClient:
         self._logger = logging.getLogger(__name__)
         self._target = (str(target_host), int(target_port))
         self._keepalive_interval_s = max(0.25, float(keepalive_interval_s))
-        self._decoder = MavlinkSniffer(port=target_port, open_socket=False)
+        self._decoder = MavlinkDecoder()
         self._last_keepalive_at = 0.0
         self._sock = sock
 
@@ -43,7 +43,7 @@ class MavlinkProxyClient:
 
     def poll(self, timeout_s: float | None = None) -> dict[str, Any]:
         if self._sock is None:
-            return self._decoder.poll(0.0)
+            return self._decoder.current_payload()
 
         budget = max(0.0, float(timeout_s if timeout_s is not None else 0.05))
         self._maybe_keepalive()
@@ -64,7 +64,7 @@ class MavlinkProxyClient:
             if payload:
                 self._decoder.ingest_udp_payload(payload)
 
-        return self._decoder.poll(0.0)
+        return self._decoder.current_payload()
 
     def _maybe_keepalive(self) -> None:
         now = time.time()

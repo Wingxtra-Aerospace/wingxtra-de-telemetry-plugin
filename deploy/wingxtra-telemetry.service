@@ -11,8 +11,5 @@ ExecStart=/opt/wingxtra-de-telemetry-plugin/.venv/bin/python -u /opt/wingxtra-de
 Restart=always
 RestartSec=2
 
-# Sniffing requires raw socket privileges
-User=root
-
 [Install]
 WantedBy=multi-user.target

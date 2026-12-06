@@ -52,7 +52,6 @@ def test_databus_client_uses_comm_and_listen_ports_and_updates_state() -> None:
         listen_host="0.0.0.0",
         listen_port=61233,
         module=fake,
-        sniff_mode=False,
     )
 
     payload1 = client.receive()
@@ -79,7 +78,6 @@ def test_databus_client_handles_string_message_type_and_mt_ms_keys() -> None:
         listen_host="0.0.0.0",
         listen_port=61233,
         module=fake,
-        sniff_mode=False,
     )
 
     payload = client.receive()
@@ -95,7 +93,6 @@ def test_databus_client_ingest_message_updates_state_without_receive() -> None:
         listen_host="0.0.0.0",
         listen_port=61233,
         module=fake,
-        sniff_mode=False,
     )
 
     payload = client.ingest_message(
@@ -116,7 +113,6 @@ def test_databus_client_decodes_unit_id_mode_and_arm_state() -> None:
         listen_host="0.0.0.0",
         listen_port=61233,
         module=fake,
-        sniff_mode=False,
     )
 
     payload = client.ingest_message(
@@ -137,7 +133,6 @@ def test_databus_client_nav_info_does_not_clobber_id_state_with_missing_values()
         listen_host="0.0.0.0",
         listen_port=61233,
         module=fake,
-        sniff_mode=False,
     )
 
     client.ingest_message(
@@ -165,7 +160,6 @@ def test_databus_client_drops_unknown_mode_zero_from_unit_status() -> None:
         listen_host="0.0.0.0",
         listen_port=61233,
         module=fake,
-        sniff_mode=False,
     )
 
     payload = client.ingest_message(
@@ -176,33 +170,3 @@ def test_databus_client_drops_unknown_mode_zero_from_unit_status() -> None:
     )
 
     assert payload["state"] == {"armed": False}
-
-
-def test_databus_client_uses_sniffer_when_enabled(monkeypatch) -> None:
-    fake = FakeModule()
-    captured: dict[str, object] = {}
-
-    def fake_sniffer(port: int, iface: str = "lo", timeout_s: float = 1.0):
-        captured["port"] = port
-        captured["iface"] = iface
-        captured["timeout_s"] = timeout_s
-        return {"mt": 9102, "ms": {"la": 56037000, "ln": -1870000}}
-
-    monkeypatch.setattr(databus_client_module, "sniff_de_databus_json", fake_sniffer)
-
-    client = DataBusClient(
-        comm_host="127.0.0.1",
-        comm_port=60000,
-        listen_host="0.0.0.0",
-        listen_port=61233,
-        module=fake,
-        sniff_mode=True,
-        sniff_iface="eth0",
-    )
-
-    message = client.read_one_databus_message()
-
-    assert fake.connected is False
-    assert fake.init_args is None
-    assert message == {"mt": 9102, "ms": {"la": 56037000, "ln": -1870000}}
-    assert captured == {"port": 60000, "iface": "eth0", "timeout_s": 1.0}

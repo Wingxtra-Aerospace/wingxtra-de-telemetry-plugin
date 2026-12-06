@@ -32,11 +32,6 @@ class Config:
     log_level: str = "INFO"
     simulate: bool = False
     de_module_name: str = "WX_TELEMETRY_SENDER"
-    sniff_mode: bool = False
-    sniff_iface: str = "lo"
-    mavlink_sniff_enabled: bool = False
-    mavlink_sniff_iface: str = "lo"
-    mavlink_sniff_port: int = 61003
     mavlink_poll_timeout_seconds: float = 0.05
     mavlink_state_ttl_seconds: float = 12.0
     mavlink_proxy_enabled: bool = False
@@ -74,7 +69,6 @@ class Config:
 
     @classmethod
     def from_env(cls) -> "Config":
-        sniff_mode = _bool_env("SNIFF_MODE", False)
         return cls(
             drone_id=_required_env("DRONE_ID"),
             api_url=_required_env("API_URL"),
@@ -98,12 +92,7 @@ class Config:
             log_level=os.getenv("LOG_LEVEL", "INFO"),
             simulate=_bool_env("SIMULATE", False),
             de_module_name=os.getenv("DE_MODULE_NAME", "WX_TELEMETRY_SENDER"),
-            sniff_mode=sniff_mode,
-            sniff_iface=os.getenv("SNIFF_IFACE", "lo"),
-            mavlink_sniff_enabled=_bool_env("MAVLINK_SNIFF_ENABLED", sniff_mode),
-            mavlink_sniff_iface=os.getenv("MAVLINK_SNIFF_IFACE", os.getenv("SNIFF_IFACE", "lo")),
-            mavlink_sniff_port=_int_env("MAVLINK_SNIFF_PORT", _default_mavlink_sniff_port(_int_env("DE_COMM_PORT", 60000))),
-            mavlink_poll_timeout_seconds=_float_env("MAVLINK_SNIFF_POLL_TIMEOUT_SECONDS", 0.05),
+            mavlink_poll_timeout_seconds=_float_env("MAVLINK_POLL_TIMEOUT_SECONDS", 0.05),
             mavlink_state_ttl_seconds=_float_env("MAVLINK_STATE_TTL_SECONDS", 12.0),
             mavlink_proxy_enabled=_bool_env("MAVLINK_PROXY_ENABLED", False),
             mavlink_proxy_target_host=os.getenv("MAVLINK_PROXY_TARGET_HOST", "127.0.0.1"),
@@ -111,7 +100,7 @@ class Config:
             mavlink_proxy_local_host=os.getenv("MAVLINK_PROXY_LOCAL_HOST", "0.0.0.0"),
             mavlink_proxy_local_port=_int_env("MAVLINK_PROXY_LOCAL_PORT", 15021),
             mavlink_proxy_keepalive_seconds=_float_env("MAVLINK_PROXY_KEEPALIVE_SECONDS", 2.0),
-            mavlink_request_enabled=_bool_env("MAVLINK_REQUEST_ENABLED", sniff_mode),
+            mavlink_request_enabled=_bool_env("MAVLINK_REQUEST_ENABLED", False),
             databus_enabled=_bool_env("DATABUS_ENABLED", True),
             mavlink_endpoint_enabled=_bool_env("MAVLINK_ENDPOINT_ENABLED", False),
             mavlink_endpoint_host=os.getenv("MAVLINK_ENDPOINT_HOST", "127.0.0.1"),
@@ -170,8 +159,3 @@ def _str_csv_env(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
     parsed = tuple(item.strip() for item in raw.split(",") if item.strip())
     return parsed or default
 
-
-def _default_mavlink_sniff_port(de_comm_port: int) -> int:
-    if de_comm_port == 60000:
-        return 61003
-    return de_comm_port + 3

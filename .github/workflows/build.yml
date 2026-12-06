@@ -57,7 +57,7 @@ jobs:
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8079/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:8079/register_service
           curl -fsS http://127.0.0.1:8079/ | grep -q "Wingxtra Telemetry"
-          docker exec telemetry python -c "import wingxtra_plugin.mavlink_sniffer, wingxtra_plugin.mission_commands"
+          docker exec telemetry python -c "import wingxtra_plugin.mavlink_decoder, wingxtra_plugin.mission_commands"
           docker rm -f telemetry
       - uses: docker/login-action@v3
         if: github.event_name != 'pull_request'
