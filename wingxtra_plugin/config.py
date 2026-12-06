@@ -46,6 +46,10 @@ class Config:
     mavlink_proxy_local_port: int = 15021
     mavlink_proxy_keepalive_seconds: float = 2.0
     mavlink_request_enabled: bool = False
+    databus_enabled: bool = True
+    mavlink_endpoint_enabled: bool = False
+    mavlink_endpoint_host: str = "127.0.0.1"
+    mavlink_endpoint_port: int = 14572
     mavlink_telemetry_rate_level: int = 2
     mission_command_poll_enabled: bool = False
     mission_command_pending_url: str = ""
@@ -108,6 +112,10 @@ class Config:
             mavlink_proxy_local_port=_int_env("MAVLINK_PROXY_LOCAL_PORT", 15021),
             mavlink_proxy_keepalive_seconds=_float_env("MAVLINK_PROXY_KEEPALIVE_SECONDS", 2.0),
             mavlink_request_enabled=_bool_env("MAVLINK_REQUEST_ENABLED", sniff_mode),
+            databus_enabled=_bool_env("DATABUS_ENABLED", True),
+            mavlink_endpoint_enabled=_bool_env("MAVLINK_ENDPOINT_ENABLED", False),
+            mavlink_endpoint_host=os.getenv("MAVLINK_ENDPOINT_HOST", "127.0.0.1"),
+            mavlink_endpoint_port=_int_env("MAVLINK_ENDPOINT_PORT", 14572),
             mavlink_telemetry_rate_level=_int_env("MAVLINK_TELEMETRY_RATE_LEVEL", 2),
             mission_command_poll_enabled=_bool_env("MISSION_COMMAND_POLL_ENABLED", False),
             mission_command_pending_url=os.getenv("MISSION_COMMAND_PENDING_URL", ""),

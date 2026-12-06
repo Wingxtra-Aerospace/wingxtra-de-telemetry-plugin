@@ -110,6 +110,17 @@ class MavlinkSniffer:
             self._update_from_message(message)
         return self._current_payload()
 
+    def ingest_frames(self, frames: bytes) -> None:
+        """Decode whole frames at once; byte-by-byte parsing is several times slower on a Pi."""
+        try:
+            messages = self._parser.parse_buffer(frames) or []
+        except Exception:
+            # A corrupt frame drops this batch; the parser resynchronises on the next one.
+            self._parser = mavlink2.MAVLink(None)
+            return
+        for message in messages:
+            self._update_from_message(message)
+
     def _update_from_message(self, message: Any) -> None:
         msg_type = getattr(message, "get_type", lambda: None)()
         if not msg_type or msg_type == "BAD_DATA":

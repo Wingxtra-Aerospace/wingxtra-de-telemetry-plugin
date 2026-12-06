@@ -35,14 +35,51 @@ def test_unconfigured_until_drone_and_key_are_set():
     assert app.is_configured(dict(app.DEFAULT_SETTINGS, drone_id="WX-DRN-001", api_key="k"))
 
 
-def test_plugin_sniffs_the_droneengage_extension_ports():
+def test_plugin_reads_its_router_endpoint_instead_of_sniffing():
     environment = app.plugin_environment(dict(app.DEFAULT_SETTINGS, drone_id="WX-DRN-001", api_key="k"))
 
     assert environment["DRONE_ID"] == "WX-DRN-001"
     assert environment["API_KEY"] == "k"
-    assert environment["SNIFF_MODE"] == "true"
-    assert (environment["DE_COMM_PORT"], environment["MAVLINK_SNIFF_PORT"]) == ("60000", "61003")
+    assert environment["MAVLINK_ENDPOINT_ENABLED"] == "true"
+    assert environment["MAVLINK_ENDPOINT_PORT"] == "14572"
+    assert environment["DATABUS_ENABLED"] == "false"
+    assert "SNIFF_MODE" not in environment and "MAVLINK_SNIFF_ENABLED" not in environment
     assert "MISSION_COMMAND_POLL_ENABLED" not in environment
+
+
+class _Response:
+    def __init__(self, body=b"[]"):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self.body
+
+
+def test_endpoint_is_created_then_left_alone(monkeypatch):
+    requests = []
+    existing = []
+
+    def fake_urlopen(request, timeout):
+        if isinstance(request, str):
+            return _Response(json.dumps(existing).encode())
+        requests.append((request.get_method(), json.loads(request.data)))
+        existing[:] = json.loads(request.data)
+        return _Response()
+
+    monkeypatch.setattr(app.urllib.request, "urlopen", fake_urlopen)
+
+    assert app.register_mavlink_endpoint(14572) == "ok"
+    assert app.register_mavlink_endpoint(14572) == "ok"
+    assert len(requests) == 1
+    method, (endpoint,) = requests[0]
+    assert method == "POST"
+    assert (endpoint["connection_type"], endpoint["place"], endpoint["argument"]) == ("udpout", "127.0.0.1", 14572)
 
 
 def test_environment_overrides_do_not_replace_settings():

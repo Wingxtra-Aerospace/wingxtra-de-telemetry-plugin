@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import socket
+import ssl
 import time
 from typing import Any
-from urllib import error, request
+from urllib import error
+from urllib.parse import urlsplit
 
 _TRANSIENT_HTTP_STATUS_CODES = {429, 500, 502, 503, 504}
 
@@ -22,29 +25,61 @@ class TelemetrySender:
         self._api_key = api_key
         self._timeout = timeout_seconds
         self._transient_retry_attempts = max(1, transient_retry_attempts)
+        parts = urlsplit(api_url)
+        self._https = parts.scheme == "https"
+        self._host = parts.hostname or ""
+        self._port = parts.port
+        self._path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        self._ssl_context = ssl.create_default_context() if self._https else None
+        self._connection: http.client.HTTPConnection | None = None
 
     def send(self, payload: dict[str, Any]) -> None:
         body = json.dumps(payload).encode("utf-8")
-        req = request.Request(
-            self._api_url,
-            data=body,
-            method="POST",
-            headers={
-                "Content-Type": "application/json",
-                "X-API-Key": self._api_key,
-            },
-        )
-        self._perform_request_with_retry(req)
+        headers = {"Content-Type": "application/json", "X-API-Key": self._api_key}
+        self._perform_request_with_retry(body, headers)
 
-    def _perform_request_with_retry(self, req: request.Request) -> None:
+    def close(self) -> None:
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None
+
+    def _connect(self) -> http.client.HTTPConnection:
+        if self._https:
+            return http.client.HTTPSConnection(
+                self._host, self._port, timeout=self._timeout, context=self._ssl_context
+            )
+        return http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)
+
+    def _post(self, body: bytes, headers: dict[str, str]) -> None:
+        # One kept-alive connection: a new TLS context and handshake per send cost about a second of CPU on a Pi.
+        for reused in (self._connection is not None, False):
+            if self._connection is None:
+                self._connection = self._connect()
+            try:
+                self._connection.request("POST", self._path, body=body, headers=headers)
+                response = self._connection.getresponse()
+                response.read()
+            except (http.client.HTTPException, ConnectionError):
+                self.close()
+                if reused:
+                    # The server closed the idle connection; send again on a fresh one.
+                    continue
+                raise
+            except Exception:
+                self.close()
+                raise
+            if response.will_close:
+                self.close()
+            if response.status >= 400:
+                raise error.HTTPError(self._api_url, response.status, response.reason, hdrs=response.headers, fp=None)
+            return
+
+    def _perform_request_with_retry(self, body: bytes, headers: dict[str, str]) -> None:
         last_exc: Exception | None = None
         for attempt in range(1, self._transient_retry_attempts + 1):
             try:
-                with request.urlopen(req, timeout=self._timeout) as resp:
-                    status = getattr(resp, "status", 200)
-                    if status >= 400:
-                        raise error.HTTPError(self._api_url, status, "HTTP error", hdrs=resp.headers, fp=None)
-                    return
+                self._post(body, headers)
+                return
             except Exception as exc:  # intentionally broad; retry only transient classes below
                 if not _is_transient_request_error(exc) or attempt >= self._transient_retry_attempts:
                     raise
@@ -80,7 +115,7 @@ def send_loop(
 def _is_transient_request_error(exc: Exception) -> bool:
     if isinstance(exc, error.HTTPError):
         return exc.code in _TRANSIENT_HTTP_STATUS_CODES
-    if isinstance(exc, (TimeoutError, socket.timeout)):
+    if isinstance(exc, (TimeoutError, socket.timeout, ConnectionError)):
         return True
     if isinstance(exc, error.URLError):
         reason = getattr(exc, "reason", None)

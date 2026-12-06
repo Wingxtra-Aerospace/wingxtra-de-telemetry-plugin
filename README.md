@@ -10,8 +10,9 @@ Then open **Wingxtra Telemetry** in the FlightOS sidebar and enter the drone ID,
 (default `https://wingxtra.com/fleet/api/v1/telemetry`) and the API key. The API key is stored only on the drone,
 in `/usr/blueos/extensions/wingxtra-telemetry/settings.json` (readable by root only).
 
-The extension runs `main.py` with host networking and sniffs the DroneEngage extension's ports on the loopback
-interface (`DE_COMM_PORT=60000`, `MAVLINK_SNIFF_PORT=61003`). To set any other variable from the list below, put
+The extension runs `main.py` with host networking. It adds a FlightOS MAVLink endpoint named **Wingxtra Telemetry**
+(UDP client to `127.0.0.1:14572`) and reads only that, instead of sniffing every packet on the loopback interface.
+Fleet telemetry then comes from MAVLink alone, without DroneEngage. To set any other variable from the list below, put
 it in `/usr/blueos/extensions/wingxtra-telemetry/environment.json`, for example `{ "SEND_HZ": "1" }`, and save the
 settings again. Mission command polling stays off unless it is enabled there.
 
@@ -77,6 +78,7 @@ Notes:
 - For production, the Pi should sniff rich MAVLink locally on `wlan0:64020`. That path provides battery, speed, and altitude without depending on the laptop or browser bridge.
 - `MAVLINK_REQUEST_ENABLED=true` asks DroneEngage for the richer MAVLink stream so the plugin can merge battery and groundspeed into outgoing telemetry.
 - `MAVLINK_PROXY_ENABLED` is a fallback/debug path only. It is not the recommended production setup.
+- `MAVLINK_ENDPOINT_ENABLED=true` reads MAVLink from a router endpoint sending to `MAVLINK_ENDPOINT_PORT` (default 14572). With `DATABUS_ENABLED=false` the plugin builds its telemetry from that MAVLink alone; this is what FlightOS uses.
 - API authentication uses `X-API-Key: <API_KEY>`.
 - Mapper normalizes common position key variants and only emits `position` once valid latitude/longitude are available (avoids fake 0,0 coordinates).
 - Mission command polling is disabled by default. When enabled, the default safety scope is SITL-only and pickup-only, so the first automated leg flies to the vendor pickup point and waits instead of continuing to the customer before handover.
