@@ -24,9 +24,6 @@ def test_main_uses_comm_and_listen_ports_in_databus_mode(monkeypatch) -> None:
         de_listen_port=61233,
         de_module_name="WX_TELEMETRY_SENDER",
         de_subscriptions=(1002, 1003, 1036),
-        sniff_mode=False,
-        sniff_iface="lo",
-        mavlink_sniff_enabled=False,
         mavlink_request_enabled=False,
     )
 
@@ -39,8 +36,6 @@ def test_main_uses_comm_and_listen_ports_in_databus_mode(monkeypatch) -> None:
             listen_port,
             module_name,
             message_filter,
-            sniff_mode,
-            sniff_iface,
         ):
             captured["comm_host"] = comm_host
             captured["comm_port"] = comm_port
@@ -48,8 +43,6 @@ def test_main_uses_comm_and_listen_ports_in_databus_mode(monkeypatch) -> None:
             captured["listen_port"] = listen_port
             captured["module_name"] = module_name
             captured["message_filter"] = message_filter
-            captured["sniff_mode"] = sniff_mode
-            captured["sniff_iface"] = sniff_iface
 
         def read_one_databus_message(self):
             return {"mt": 9102, "ms": {"la": 10000000, "ln": 20000000, "ha": 3}}
@@ -76,8 +69,6 @@ def test_main_uses_comm_and_listen_ports_in_databus_mode(monkeypatch) -> None:
     assert captured["listen_port"] == 61233
     assert captured["module_name"] == "WX_TELEMETRY_SENDER"
     assert captured["message_filter"] == [1002, 1003, 1036]
-    assert captured["sniff_mode"] is False
-    assert captured["sniff_iface"] == "lo"
     assert captured["mapped_drone_id"] == "WX-DRN-001"
     assert captured["ingested_message"]["mt"] == 9102
 
@@ -157,7 +148,7 @@ def test_build_payload_from_9102_preserves_stronger_supplemental_battery() -> No
     assert payload["battery"] == {"voltage_v": 12.6, "remaining_pct": 94}
 
 
-def test_main_merges_sniffed_state_before_returning_9102_payload(monkeypatch) -> None:
+def test_main_merges_databus_state_before_returning_9102_payload(monkeypatch) -> None:
     captured: dict[str, object] = {}
 
     cfg = Config(
@@ -171,9 +162,6 @@ def test_main_merges_sniffed_state_before_returning_9102_payload(monkeypatch) ->
         de_listen_port=61233,
         de_module_name="WX_TELEMETRY_SENDER",
         de_subscriptions=(1002, 1003, 1036),
-        sniff_mode=True,
-        sniff_iface="lo",
-        mavlink_sniff_enabled=False,
         mavlink_request_enabled=False,
     )
 
@@ -237,9 +225,6 @@ def test_main_returns_presence_before_first_gps_packet(monkeypatch) -> None:
         de_listen_port=61233,
         de_module_name="WX_TELEMETRY_SENDER",
         de_subscriptions=(1002, 1003, 1036),
-        sniff_mode=True,
-        sniff_iface="lo",
-        mavlink_sniff_enabled=False,
         mavlink_request_enabled=False,
     )
 
@@ -286,11 +271,8 @@ def test_main_merges_mavlink_state_into_9102_payload(monkeypatch) -> None:
         de_listen_port=61233,
         de_module_name="WX_TELEMETRY_SENDER",
         de_subscriptions=(1002, 1003, 1036),
-        sniff_mode=True,
-        sniff_iface="lo",
-        mavlink_sniff_enabled=True,
-        mavlink_sniff_iface="wlan0",
-        mavlink_sniff_port=64020,
+        mavlink_endpoint_enabled=True,
+        mavlink_endpoint_port=14572,
         mavlink_poll_timeout_seconds=0.05,
         mavlink_request_enabled=True,
         mavlink_telemetry_rate_level=2,
@@ -306,7 +288,7 @@ def test_main_merges_mavlink_state_into_9102_payload(monkeypatch) -> None:
         def ingest_message(self, message):
             return {}
 
-    class FakeMavlinkSniffer:
+    class FakeMavlinkEndpoint:
         def __init__(self, *args, **kwargs):
             captured["mavlink_kwargs"] = kwargs
 
@@ -333,7 +315,7 @@ def test_main_merges_mavlink_state_into_9102_payload(monkeypatch) -> None:
 
     monkeypatch.setattr(main.Config, "from_env", classmethod(lambda cls: cfg))
     monkeypatch.setattr(main, "DataBusClient", FakeDataBusClient)
-    monkeypatch.setattr(main, "MavlinkSniffer", FakeMavlinkSniffer)
+    monkeypatch.setattr(main, "MavlinkEndpointClient", FakeMavlinkEndpoint)
     monkeypatch.setattr(main, "MavlinkStreamRequester", FakeMavlinkRequester)
     monkeypatch.setattr(main, "send_loop", fake_send_loop)
 
@@ -347,8 +329,8 @@ def test_main_merges_mavlink_state_into_9102_payload(monkeypatch) -> None:
     assert payload["attitude"] == {"yaw_deg": 90.0}
     assert payload["state"] == {"mode": "GUIDED", "armed": True}
     assert captured["mavlink_kwargs"] == {
-        "port": 64020,
-        "iface": "wlan0",
+        "host": "127.0.0.1",
+        "port": 14572,
         "poll_timeout_s": 0.05,
         "state_ttl_s": 12.0,
     }
@@ -375,11 +357,8 @@ def test_main_prefers_trusted_mavlink_state_over_databus_placeholder_state(monke
         de_listen_port=61233,
         de_module_name="WX_TELEMETRY_SENDER",
         de_subscriptions=(1002, 1003, 1036),
-        sniff_mode=True,
-        sniff_iface="lo",
-        mavlink_sniff_enabled=True,
-        mavlink_sniff_iface="wlan0",
-        mavlink_sniff_port=64020,
+        mavlink_endpoint_enabled=True,
+        mavlink_endpoint_port=14572,
         mavlink_poll_timeout_seconds=0.05,
         mavlink_request_enabled=False,
     )
@@ -394,7 +373,7 @@ def test_main_prefers_trusted_mavlink_state_over_databus_placeholder_state(monke
         def ingest_message(self, message):
             return {"state": {"mode": None, "armed": False}}
 
-    class FakeMavlinkSniffer:
+    class FakeMavlinkEndpoint:
         def __init__(self, *args, **kwargs):
             pass
 
@@ -410,7 +389,7 @@ def test_main_prefers_trusted_mavlink_state_over_databus_placeholder_state(monke
 
     monkeypatch.setattr(main.Config, "from_env", classmethod(lambda cls: cfg))
     monkeypatch.setattr(main, "DataBusClient", FakeDataBusClient)
-    monkeypatch.setattr(main, "MavlinkSniffer", FakeMavlinkSniffer)
+    monkeypatch.setattr(main, "MavlinkEndpointClient", FakeMavlinkEndpoint)
     monkeypatch.setattr(main, "send_loop", fake_send_loop)
 
     with pytest.raises(_Done):

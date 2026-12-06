@@ -13,7 +13,6 @@ from wingxtra_plugin.mission_commands import (
 from wingxtra_plugin.mavlink_endpoint import MavlinkEndpointClient
 from wingxtra_plugin.mavlink_proxy_client import MavlinkProxyClient
 from wingxtra_plugin.mavlink_requester import MavlinkStreamRequester
-from wingxtra_plugin.mavlink_sniffer import MavlinkSniffer
 from wingxtra_plugin.sender import TelemetrySender, send_loop
 from wingxtra_plugin.simulate import TelemetrySimulator
 from wingxtra_plugin.telemetry_mapper import iso_utc_now, map_databus_to_payload
@@ -336,22 +335,12 @@ def main() -> None:
                 listen_port=config.de_listen_port,
                 module_name=config.de_module_name,
                 message_filter=list(config.de_subscriptions),
-                sniff_mode=config.sniff_mode,
-                sniff_iface=config.sniff_iface,
             )
         mavlink_endpoint = None
         if config.mavlink_endpoint_enabled:
             mavlink_endpoint = MavlinkEndpointClient(
                 host=config.mavlink_endpoint_host,
                 port=config.mavlink_endpoint_port,
-                poll_timeout_s=config.mavlink_poll_timeout_seconds,
-                state_ttl_s=config.mavlink_state_ttl_seconds,
-            )
-        mavlink = None
-        if config.mavlink_sniff_enabled:
-            mavlink = MavlinkSniffer(
-                port=config.mavlink_sniff_port,
-                iface=config.mavlink_sniff_iface,
                 poll_timeout_s=config.mavlink_poll_timeout_seconds,
                 state_ttl_s=config.mavlink_state_ttl_seconds,
             )
@@ -378,8 +367,6 @@ def main() -> None:
                 if mavlink_requester is not None:
                     mavlink_requester.maybe_refresh()
                 mavlink_payload = {}
-                if mavlink is not None:
-                    mavlink_payload = mavlink.poll()
                 mavlink_proxy_payload = {}
                 if mavlink_proxy is not None:
                     mavlink_proxy_payload = mavlink_proxy.poll()

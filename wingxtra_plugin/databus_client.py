@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import random
 from dataclasses import dataclass, field
 from typing import Any
@@ -21,7 +20,6 @@ from .databus_lib.messages import (
     TYPE_AndruavMessage_NAV_INFO,
     TYPE_AndruavMessage_POWER,
 )
-from .sniffer import sniff_de_databus_json
 
 
 @dataclass
@@ -53,8 +51,6 @@ class DataBusClient:
         module_version: str = "0.1.0",
         message_filter: list[int] | None = None,
         module: CModule | None = None,
-        sniff_mode: bool | None = None,
-        sniff_iface: str | None = None,
     ) -> None:
         self._logger = logging.getLogger(__name__)
         self._state = TelemetryState()
@@ -65,10 +61,6 @@ class DataBusClient:
             TYPE_AndruavMessage_POWER,
             TYPE_AndruavMessage_NAV_INFO,
         ]
-        env_sniff = os.getenv("SNIFF_MODE", "false").lower() in {"1", "true", "yes"}
-        self._sniff_mode = env_sniff if sniff_mode is None else sniff_mode
-        self._sniff_port = int(os.getenv("DE_COMM_PORT", str(comm_port)))
-        self._sniff_iface = os.getenv("SNIFF_IFACE", "lo") if sniff_iface is None else sniff_iface
 
         module_key = "".join(str(random.randint(0, 9)) for _ in range(12))
         self._module.defineModule(
@@ -81,19 +73,16 @@ class DataBusClient:
         self._module.addModuleFeatures(MODULE_FEATURE_RECEIVING_TELEMETRY)
         self._module.m_OnReceive = self._on_receive
 
-        if not self._sniff_mode:
-            self._module.initUDPChannel(
-                target_ip=comm_host,
-                target_port=comm_port,
-                listen_ip=listen_host,
-                listen_port=listen_port,
-                packet_size=8192,
-            )
-            self._module.connect()
+        self._module.initUDPChannel(
+            target_ip=comm_host,
+            target_port=comm_port,
+            listen_ip=listen_host,
+            listen_port=listen_port,
+            packet_size=8192,
+        )
+        self._module.connect()
 
     def read_one_databus_message(self) -> dict[str, Any] | None:
-        if self._sniff_mode:
-            return sniff_de_databus_json(self._sniff_port, iface=self._sniff_iface, timeout_s=1.0)
         return self._module.receive_message()
 
     def ingest_message(self, message: dict[str, Any]) -> dict[str, Any]:

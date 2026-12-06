@@ -28,11 +28,6 @@ def test_config_from_env_defaults(monkeypatch):
         TYPE_AndruavMessage_NAV_INFO,
     )
     assert config.simulate is False
-    assert config.sniff_mode is False
-    assert config.sniff_iface == "lo"
-    assert config.mavlink_sniff_enabled is False
-    assert config.mavlink_sniff_iface == "lo"
-    assert config.mavlink_sniff_port == 61003
     assert config.mavlink_poll_timeout_seconds == 0.05
     assert config.mavlink_state_ttl_seconds == 12.0
     assert config.mavlink_proxy_enabled is False
@@ -62,40 +57,18 @@ def test_config_parses_subscription_list(monkeypatch):
     assert config.de_subscriptions == (1002, 1003, 1036)
 
 
-def test_config_parses_sniff_mode(monkeypatch):
+def test_config_parses_mavlink_poll_settings(monkeypatch):
     monkeypatch.setenv("DRONE_ID", "WX-DRN-001")
     monkeypatch.setenv("API_URL", "https://example.com/api/v1/telemetry")
     monkeypatch.setenv("API_KEY", "secret")
-    monkeypatch.setenv("SNIFF_MODE", "true")
-    monkeypatch.setenv("SNIFF_IFACE", "eth0")
-
-    config = Config.from_env()
-
-    assert config.sniff_mode is True
-    assert config.sniff_iface == "eth0"
-    assert config.mavlink_sniff_enabled is True
-    assert config.mavlink_sniff_iface == "eth0"
-    assert config.mavlink_sniff_port == 61003
-    assert config.mavlink_request_enabled is True
-
-
-def test_config_parses_mavlink_sniff_settings(monkeypatch):
-    monkeypatch.setenv("DRONE_ID", "WX-DRN-001")
-    monkeypatch.setenv("API_URL", "https://example.com/api/v1/telemetry")
-    monkeypatch.setenv("API_KEY", "secret")
-    monkeypatch.setenv("MAVLINK_SNIFF_ENABLED", "true")
-    monkeypatch.setenv("MAVLINK_SNIFF_IFACE", "wlan1")
-    monkeypatch.setenv("MAVLINK_SNIFF_PORT", "65000")
-    monkeypatch.setenv("MAVLINK_SNIFF_POLL_TIMEOUT_SECONDS", "0.2")
+    monkeypatch.setenv("MAVLINK_POLL_TIMEOUT_SECONDS", "0.2")
     monkeypatch.setenv("MAVLINK_STATE_TTL_SECONDS", "5")
 
     config = Config.from_env()
 
-    assert config.mavlink_sniff_enabled is True
-    assert config.mavlink_sniff_iface == "wlan1"
-    assert config.mavlink_sniff_port == 65000
     assert config.mavlink_poll_timeout_seconds == 0.2
     assert config.mavlink_state_ttl_seconds == 5.0
+
 
 
 def test_config_parses_mavlink_request_settings(monkeypatch):

@@ -5,7 +5,7 @@ import socket
 import time
 from typing import Any
 
-from .mavlink_sniffer import MavlinkSniffer
+from .mavlink_decoder import MavlinkDecoder
 
 # HEARTBEAT, SYS_STATUS, GLOBAL_POSITION_INT, MISSION_CURRENT, MISSION_ITEM_REACHED, VFR_HUD, BATTERY_STATUS
 TELEMETRY_MESSAGE_IDS = frozenset({0, 1, 33, 42, 46, 74, 147})
@@ -44,7 +44,7 @@ class MavlinkEndpointClient:
     ) -> None:
         self._logger = logging.getLogger(__name__)
         self._poll_timeout_s = max(0.0, float(poll_timeout_s))
-        self._decoder = MavlinkSniffer(port=port, state_ttl_s=state_ttl_s, open_socket=False)
+        self._decoder = MavlinkDecoder(state_ttl_s=state_ttl_s)
         self._sock = sock
         if self._sock is None:
             try:
@@ -58,7 +58,7 @@ class MavlinkEndpointClient:
 
     def poll(self, timeout_s: float | None = None) -> dict[str, Any]:
         if self._sock is None:
-            return self._decoder.poll(0.0)
+            return self._decoder.current_payload()
         budget = self._poll_timeout_s if timeout_s is None else max(0.0, float(timeout_s))
         deadline = time.time() + budget
         while True:
@@ -73,7 +73,7 @@ class MavlinkEndpointClient:
             frames = telemetry_frames(payload)
             if frames:
                 self._decoder.ingest_frames(frames)
-        return self._decoder.poll(0.0)
+        return self._decoder.current_payload()
 
     def close(self) -> None:
         if self._sock is not None:
